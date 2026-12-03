@@ -1,142 +1,206 @@
-# Intent Classifier Model — KServe Deployment on Kind
+# Amazon SageMaker AI Domain & ABAC Setup (`eu-north-1`)
 
-Deploying a containerized Intent Classifier model (`abdueissa/intent-classifier-model:latest`) on a local **Kind** Kubernetes cluster using **KServe** in `RawDeployment` mode.
-
----
-
-## 1. Why KServe Over Standard Kubernetes (`Deployment + Service`)?
-
-| Feature | Standard Kubernetes (`Deployment`) | **KServe (`InferenceService`)** |
-| :--- | :--- | :--- |
-| **Configuration Simplicity** | Requires separate `Deployment`, `Service`, `Ingress`, and `HPA` manifests | Single `InferenceService` manifest generates all required resources automatically |
-| **Scale to Zero** | Pods stay running and consume RAM/CPU even when idle | Automatically scales down to `0` pods during idle periods (in Serverless mode) |
-| **Canary Rollouts** | Requires complex Ingress/Service mesh routing rules | Native traffic splitting (e.g., `canaryTrafficPercent: 20`) |
-| **Model Storage Decoupling** | Model artifacts must be baked into the Docker image | Pulls model artifacts directly from S3, GCS, or PVCs using built-in runtimes |
-| **Production ML Features** | Must implement batching and metrics manually in app code | Built-in request batching, payload logging, and Prometheus metrics |
+End-to-end AWS CLI setup for provisioning an **Amazon SageMaker AI Domain**, **User Profiles** (`datascientist-profile` and `admin-profile`), and **Attribute-Based Access Control (ABAC)** for IAM users.
 
 ---
 
-## 2. What is Knative & Why `RawDeployment` Mode?
-
-**Knative** is a Kubernetes extension that enables **Serverless** workloads (similar to AWS Lambda) inside a cluster—providing **Scale to Zero**, request-based autoscaling (concurrency), and traffic splitting.
-
-KServe supports two deployment modes:
-
-| Comparison | **Serverless Mode (with Knative)** | **RawDeployment Mode (Used Here)** |
-| :--- | :--- | :--- |
-| **Underlying Resources** | Creates a `Knative Service` + requires **Istio** or **Kourier** networking | Creates standard Kubernetes resources (`Deployment`, `Service`, `HPA`) |
-| **Resource Overhead** | **Heavy** (~4–6 GB RAM overhead for Knative + Istio) | **Lightweight** (only requires KServe + `cert-manager`) |
-| **Scale to Zero (`0` Pods)** | Supported | Not supported (minimum `1` replica stays running) |
-| **Canary Traffic Splitting** | Supported natively | Not supported natively |
-| **Local Kind Suitability** | Complex networking and high resource usage locally | Fast, simple, and works directly with `kubectl port-forward` |
-
-We use **`RawDeployment`** here because it avoids heavy Istio/Knative overhead on a local Kind cluster while keeping KServe's unified `InferenceService` abstraction.
-
----
-
-## 3. Prerequisites
-- Docker
-- `kind`
-- `kubectl`
-- `helm`
-
----
-
-## 4. Installation & Setup
-
-### Step 1: Create Local Kind Cluster
+## 1. Set Environment & Discover Default VPC / Subnets
 ```bash
-kind create cluster --name kserve
-kubectl cluster-info --context kind-kserve
-```
+REGION="eu-north-1"
+ACCOUNT_ID=\$(aws sts get-caller-identity --query Account --output text)
 
-### Step 2: Install `cert-manager`
-```bash
-helm install cert-manager oci://quay.io/jetstack/charts/cert-manager \
-  --version v1.16.2 \
-  --namespace cert-manager \
-  --create-namespace \
-  --set crds.enabled=true
-```
+VPC_ID=\$(aws ec2 describe-vpcs \
+  --filters Name=isDefault,Values=true \
+  --query "Vpcs[0].VpcId" \
+  --output text \
+  --region \$REGION)
 
-### Step 3: Install KServe (`RawDeployment` Mode)
-```bash
-helm install kserve-crd oci://ghcr.io/kserve/charts/kserve-crd \
-  --version v0.16.0 \
-  --namespace kserve \
-  --create-namespace
-
-helm install kserve oci://ghcr.io/kserve/charts/kserve \
-  --version v0.16.0 \
-  --namespace kserve \
-  --set kserve.controller.deploymentMode=RawDeployment
-```
-
-Verify KServe pods are running:
-```bash
-kubectl get pods -n kserve -w
+SUBNET_IDS=\$(aws ec2 describe-subnets \
+  --filters Name=vpc-id,Values=\$VPC_ID \
+  --query "Subnets[0:2].SubnetId" \
+  --output text \
+  --region \$REGION)
 ```
 
 ---
 
-## 5. Deploy the Model (`InferenceService`)
-
-Create a namespace and save the manifest as `intent-isvc.yaml`:
-
+## 2. Create SageMaker Domain Execution Role
 ```bash
-kubectl create namespace intent-kserve
-
-cat <<'EOF' > intent-isvc.yaml
-apiVersion: serving.kserve.io/v1beta1
-kind: InferenceService
-metadata:
-  name: intent-classifier
-  namespace: intent-kserve
-spec:
-  predictor:
-    containers:
-      - name: kserve-container
-        image: abdueissa/intent-classifier-model:latest
-        ports:
-          - containerPort: 6000
-            protocol: TCP
-        resources:
-          requests:
-            cpu: "100m"
-            memory: "128Mi"
-          limits:
-            cpu: "500m"
-            memory: "384Mi"
+cat <<'EOF' > trust.json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Principal": {
+        "Service": "://amazonaws.com"
+      },
+      "Action": "sts:AssumeRole"
+    }
+  ]
+}
 EOF
 
-kubectl apply -f intent-isvc.yaml
-```
+aws iam create-role \
+  --role-name SageMakerDomainExecutionRole \
+  --assume-role-policy-document file://trust.json
 
-Wait until `READY` becomes `True`:
-```bash
-kubectl get inferenceservice -n intent-kserve -w
-```
+aws iam attach-role-policy \
+  --role-name SageMakerDomainExecutionRole \
+  --policy-arn arn:aws:iam::aws:policy/AmazonSageMakerFullAccess
 
----
-
-## 6. Serve & Test Locally
-
-Forward the predictor service port to `8080`:
-```bash
-kubectl port-forward -n intent-kserve svc/intent-classifier-predictor 8080:80
-```
-
-- **Web UI**: Open `http://localhost:8080` in your browser.
-- **API Inference (`curl`)**:
-```bash
-curl -X POST http://localhost:8080/predict \
-  -H "Content-Type: application/json" \
-  -d '{"text": "hello"}'
+ROLE_ARN=\$(aws iam get-role \
+  --role-name SageMakerDomainExecutionRole \
+  --query "Role.Arn" \
+  --output text)
 ```
 
 ---
 
-## 7. Cleanup
+## 3. Create SageMaker Domain
 ```bash
-kind delete cluster --name kserve
+DOMAIN_ID=\$(aws sagemaker create-domain \
+  --domain-name mlops-demo-domain \
+  --auth-mode IAM \
+  --default-user-settings "{\"ExecutionRole\": \"\$ROLE_ARN\"}" \
+  --subnet-ids \$SUBNET_IDS \
+  --vpc-id \$VPC_ID \
+  --app-network-access-type VpcOnly \
+  --region \$REGION \
+  --query "DomainArn" \
+  --output text | awk -F'/' '{print \$NF}')
+```
+
+Wait until status is `InService`:
+```bash
+aws sagemaker describe-domain \
+  --domain-id \$DOMAIN_ID \
+  --region \$REGION \
+  --query "Status"
+```
+
+---
+
+## 4. Create User Profiles (`datascientist` & `admin`)
+```bash
+aws sagemaker create-user-profile \
+  --domain-id \$DOMAIN_ID \
+  --user-profile-name datascientist-profile \
+  --tags Key=studio-user-id,Value=datascientist123 \
+  --region \$REGION
+
+aws sagemaker create-user-profile \
+  --domain-id \$DOMAIN_ID \
+  --user-profile-name admin-profile \
+  --tags Key=studio-user-id,Value=admin123 \
+  --region \$REGION
+```
+
+---
+
+## 5. Create IAM User & Attach ABAC Policy
+```bash
+aws iam create-user --user-name datascientist-iam-user
+
+aws iam tag-user \
+  --user-name datascientist-iam-user \
+  --tags Key=studio-user-id,Value=datascientist123
+
+cat <<'EOF' > sagemaker-abac.json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "AllowSageMakerListing",
+      "Effect": "Allow",
+      "Action": [
+        "sagemaker:ListDomains",
+        "sagemaker:ListUserProfiles",
+        "sagemaker:ListApps",
+        "sagemaker:ListTags",
+        "sagemaker:DescribeDomain",
+        "sagemaker:DescribeUserProfile"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "AllowStudioLaunchMatchingTagOnly",
+      "Effect": "Allow",
+      "Action": [
+        "sagemaker:CreatePresignedDomainUrl"
+      ],
+      "Resource": "arn:aws:sagemaker:*:*:user-profile/*",
+      "Condition": {
+        "StringEquals": {
+          "sagemaker:ResourceTag/studio-user-id": "\${aws:PrincipalTag/studio-user-id}"
+        }
+      }
+    }
+  ]
+}
+EOF
+
+aws iam create-policy \
+  --policy-name SageMakerABACPolicy \
+  --policy-document file://sagemaker-abac.json
+
+aws iam attach-user-policy \
+  --user-name datascientist-iam-user \
+  --policy-arn arn:aws:iam::\${ACCOUNT_ID}:policy/SageMakerABACPolicy
+```
+
+---
+
+## 6. Access & Verify Studio
+
+### Option A: Console Sign-In (Incognito Window)
+```bash
+aws iam create-login-profile \
+  --user-name datascientist-iam-user \
+  --password 'DataSci@Pass123!' \
+  --password-reset-required
+
+echo "Sign-in URL: https://\${ACCOUNT_ID}://"
+```
+- Launching **`datascientist-profile`** opens **SageMaker Studio**.
+- Launching **`admin-profile`** returns **`AccessDeniedException`**.
+
+### Option B: Pre-Signed Studio URL
+```bash
+aws sagemaker create-presigned-domain-url \
+  --domain-id \$DOMAIN_ID \
+  --user-profile-name datascientist-profile \
+  --region \$REGION
+```
+
+---
+
+## 7. Cleanup & Delete All Resources
+```bash
+REGION="eu-north-1"
+ACCOUNT_ID=\$(aws sts get-caller-identity --query Account --output text)
+DOMAIN_ID=(aws sagemaker list-domains --region REGION --query "Domains[?DomainName=='mlops-demo-domain'].DomainId" --output text)
+
+for USER in datascientist-profile admin-profile; do
+  for APP in (aws sagemaker list-apps --domain-id DOMAIN_ID --user-profile-name USER --region REGION --query "Apps[?Status!='Deleted'].[AppType,AppName]" --output text | tr '\t' ':'); do
+    aws sagemaker delete-app --domain-id \$DOMAIN_ID --user-profile-name USER --app-type {APP%%:*} --app-name \({APP#*:} --region \)REGION
+  done
+done
+
+sleep 30
+aws sagemaker delete-user-profile --domain-id \(DOMAIN_ID --user-profile-name datascientist-profile --region\)REGION
+aws sagemaker delete-user-profile --domain-id \(DOMAIN_ID --user-profile-name admin-profile --region\)REGION
+
+aws sagemaker delete-domain \
+  --domain-id \$DOMAIN_ID \
+  --retention-policy HomeEfsFileSystem=Delete \
+  --region \$REGION
+
+aws iam delete-login-profile --user-name datascientist-iam-user 2>/dev/null || true
+aws iam detach-user-policy --user-name datascientist-iam-user --policy-arn arn:aws:iam::\${ACCOUNT_ID}:policy/SageMakerABACPolicy
+aws iam delete-user --user-name datascientist-iam-user
+aws iam delete-policy --policy-arn arn:aws:iam::\${ACCOUNT_ID}:policy/SageMakerABACPolicy
+
+aws iam detach-role-policy --role-name SageMakerDomainExecutionRole --policy-arn arn:aws:iam::aws:policy/AmazonSageMakerFullAccess
+aws iam delete-role --role-name SageMakerDomainExecutionRole
 ```
