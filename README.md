@@ -1,6 +1,6 @@
-# Amazon SageMaker AI Domain & ABAC Setup (`eu-north-1`)
+# Amazon SageMaker AI Domain, S3 Model Registry & ABAC Setup (`eu-north-1`)
 
-End-to-end AWS CLI setup for provisioning an **Amazon SageMaker AI Domain**, **User Profiles** (`datascientist-profile` and `admin-profile`), and **Attribute-Based Access Control (ABAC)** for IAM users.
+End-to-end AWS CLI setup for provisioning a dedicated **S3 Model Registry**, an **Amazon SageMaker AI Domain**, **User Profiles** (`datascientist-profile` and `admin-profile`), and **Attribute-Based Access Control (ABAC)** for IAM users.
 
 ---
 
@@ -24,7 +24,17 @@ SUBNET_IDS=\$(aws ec2 describe-subnets \
 
 ---
 
-## 2. Create SageMaker Domain Execution Role
+## 2. Create S3 Bucket (Model Registry)
+```bash
+BUCKET_NAME="sagemaker-model-registry-\({ACCOUNT_ID}-\){REGION}"
+
+aws s3 mb "s3://\({BUCKET_NAME}" --region \)REGION
+echo "Model Registry Bucket: s3://\${BUCKET_NAME}"
+```
+
+---
+
+## 3. Create SageMaker Domain Execution Role (SageMaker + S3 Access)
 ```bash
 cat <<'EOF' > trust.json
 {
@@ -49,6 +59,10 @@ aws iam attach-role-policy \
   --role-name SageMakerDomainExecutionRole \
   --policy-arn arn:aws:iam::aws:policy/AmazonSageMakerFullAccess
 
+aws iam attach-role-policy \
+  --role-name SageMakerDomainExecutionRole \
+  --policy-arn arn:aws:iam::aws:policy/AmazonS3FullAccess
+
 ROLE_ARN=\$(aws iam get-role \
   --role-name SageMakerDomainExecutionRole \
   --query "Role.Arn" \
@@ -57,7 +71,7 @@ ROLE_ARN=\$(aws iam get-role \
 
 ---
 
-## 3. Create SageMaker Domain
+## 4. Create SageMaker Domain
 ```bash
 DOMAIN_ID=\$(aws sagemaker create-domain \
   --domain-name mlops-demo-domain \
@@ -69,9 +83,11 @@ DOMAIN_ID=\$(aws sagemaker create-domain \
   --region \$REGION \
   --query "DomainArn" \
   --output text | awk -F'/' '{print \$NF}')
+
+echo "Domain ID: \$DOMAIN_ID"
 ```
 
-Wait until status is `InService`:
+Wait (~2–3 minutes) until status becomes `"InService"`:
 ```bash
 aws sagemaker describe-domain \
   --domain-id \$DOMAIN_ID \
@@ -81,7 +97,7 @@ aws sagemaker describe-domain \
 
 ---
 
-## 4. Create User Profiles (`datascientist` & `admin`)
+## 5. Create User Profiles (`datascientist` & `admin`)
 ```bash
 aws sagemaker create-user-profile \
   --domain-id \$DOMAIN_ID \
@@ -98,7 +114,7 @@ aws sagemaker create-user-profile \
 
 ---
 
-## 5. Create IAM User & Attach ABAC Policy
+## 6. Create IAM User & Attach ABAC Policy
 ```bash
 aws iam create-user --user-name datascientist-iam-user
 
@@ -151,7 +167,7 @@ aws iam attach-user-policy \
 
 ---
 
-## 6. Access & Verify Studio
+## 7. Access & Verify Studio (`datascientist` Login)
 
 ### Option A: Console Sign-In (Incognito Window)
 ```bash
@@ -162,7 +178,7 @@ aws iam create-login-profile \
 
 echo "Sign-in URL: https://\${ACCOUNT_ID}://"
 ```
-- Launching **`datascientist-profile`** opens **SageMaker Studio**.
+- Launching **`datascientist-profile`** opens **SageMaker Studio** & **JupyterLab**.
 - Launching **`admin-profile`** returns **`AccessDeniedException`**.
 
 ### Option B: Pre-Signed Studio URL
@@ -175,10 +191,11 @@ aws sagemaker create-presigned-domain-url \
 
 ---
 
-## 7. Cleanup & Delete All Resources
+## 8. Cleanup & Delete All Resources
 ```bash
 REGION="eu-north-1"
 ACCOUNT_ID=\$(aws sts get-caller-identity --query Account --output text)
+BUCKET_NAME="sagemaker-model-registry-\({ACCOUNT_ID}-\){REGION}"
 DOMAIN_ID=(aws sagemaker list-domains --region REGION --query "Domains[?DomainName=='mlops-demo-domain'].DomainId" --output text)
 
 for USER in datascientist-profile admin-profile; do
@@ -196,11 +213,14 @@ aws sagemaker delete-domain \
   --retention-policy HomeEfsFileSystem=Delete \
   --region \$REGION
 
+aws s3 rb "s3://\${BUCKET_NAME}" --force
+
 aws iam delete-login-profile --user-name datascientist-iam-user 2>/dev/null || true
 aws iam detach-user-policy --user-name datascientist-iam-user --policy-arn arn:aws:iam::\${ACCOUNT_ID}:policy/SageMakerABACPolicy
 aws iam delete-user --user-name datascientist-iam-user
 aws iam delete-policy --policy-arn arn:aws:iam::\${ACCOUNT_ID}:policy/SageMakerABACPolicy
 
 aws iam detach-role-policy --role-name SageMakerDomainExecutionRole --policy-arn arn:aws:iam::aws:policy/AmazonSageMakerFullAccess
+aws iam detach-role-policy --role-name SageMakerDomainExecutionRole --policy-arn arn:aws:iam::aws:policy/AmazonS3FullAccess
 aws iam delete-role --role-name SageMakerDomainExecutionRole
 ```
