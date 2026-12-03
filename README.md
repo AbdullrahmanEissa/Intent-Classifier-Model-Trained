@@ -83,7 +83,7 @@ DOMAIN_ID=$(aws sagemaker create-domain \
   --domain-name mlops-demo-domain \
   --auth-mode IAM \
   --default-user-settings "{\"ExecutionRole\": \"$ROLE_ARN\"}" \
-  --subnet-ids $SUBNET_IDS \
+  --subnet-ids $(echo $SUBNET_IDS) \
   --vpc-id $VPC_ID \
   --app-network-access-type VpcOnly \
   --region $REGION \
