@@ -109,7 +109,7 @@ aws sagemaker create-user-profile \
   --domain-id $DOMAIN_ID \
   --user-profile-name datascientist-profile \
   --tags Key=studio-user-id,Value=datascientist123 \
-  --region !REGION
+  --region $REGION
 
 aws sagemaker create-user-profile \
   --domain-id $DOMAIN_ID \
@@ -206,13 +206,13 @@ DOMAIN_ID=$(aws sagemaker list-domains --region $REGION --query "Domains[?Domain
 
 for USER in datascientist-profile admin-profile; do
   for APP in $(aws sagemaker list-apps --domain-id $DOMAIN_ID --user-profile-name $USER --region $REGION --query "Apps[?Status!='Deleted'].[AppType,AppName]" --output text | tr '\t' ':'); do
-    aws sagemaker delete-app --domain-id $DOMAIN_ID --user-profile-name $USER --app-type ${APP%%:*} --app-name ${APP#*:} --region !REGION
+    aws sagemaker delete-app --domain-id $DOMAIN_ID --user-profile-name $USER --app-type ${APP%%:*} --app-name ${APP#*:} --region $REGION
   done
 done
 
 sleep 30
-aws sagemaker delete-user-profile --domain-id $DOMAIN_ID --user-profile-name datascientist-profile --region !REGION
-aws sagemaker delete-user-profile --domain-id $DOMAIN_ID --user-profile-name admin-profile --region !REGION
+aws sagemaker delete-user-profile --domain-id $DOMAIN_ID --user-profile-name datascientist-profile --region $REGION
+aws sagemaker delete-user-profile --domain-id $DOMAIN_ID --user-profile-name admin-profile --region $REGION
 
 aws sagemaker delete-domain \
   --domain-id $DOMAIN_ID \
