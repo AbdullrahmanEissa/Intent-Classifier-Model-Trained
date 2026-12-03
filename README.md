@@ -20,6 +20,10 @@ SUBNET_IDS=\$(aws ec2 describe-subnets \
   --query "Subnets[0:2].SubnetId" \
   --output text \
   --region \$REGION)
+
+echo "Account ID: \$ACCOUNT_ID"
+echo "VPC ID:     \$VPC_ID"
+echo "Subnets:    \$SUBNET_IDS"
 ```
 
 ---
@@ -67,6 +71,8 @@ ROLE_ARN=\$(aws iam get-role \
   --role-name SageMakerDomainExecutionRole \
   --query "Role.Arn" \
   --output text)
+
+echo "Role ARN: \$ROLE_ARN"
 ```
 
 ---
