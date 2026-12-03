@@ -32,7 +32,7 @@ echo "Subnets:    $SUBNET_IDS"
 ```bash
 BUCKET_NAME="sagemaker-model-registry-({ACCOUNT_ID}-){REGION}"
 
-aws s3 mb "s3://({BUCKET_NAME}" --region )REGION
+aws s3 mb "s3://({BUCKET_NAME}" --region REGION
 echo "Model Registry Bucket: s3://${BUCKET_NAME}"
 ```
 
