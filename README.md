@@ -30,10 +30,11 @@ echo "Subnets:    $SUBNET_IDS"
 
 ## 2. Create S3 Bucket (Model Registry)
 ```bash
-BUCKET_NAME="sagemaker-model-registry-({ACCOUNT_ID}-){REGION}"
-
-aws s3 mb "s3://({BUCKET_NAME}" --region REGION
-echo "Model Registry Bucket: s3://${BUCKET_NAME}"
+REGION="eu-north-1"
+ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
+BUCKET_NAME="sagemaker-model-registry-${ACCOUNT_ID}-${REGION}"
+aws s3 mb "s3://${BUCKET_NAME}" --region "$REGION"
+echo "Created: s3://${BUCKET_NAME}"
 ```
 
 ---
