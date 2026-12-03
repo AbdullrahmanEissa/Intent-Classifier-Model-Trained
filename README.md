@@ -30,31 +30,30 @@ echo "Subnets:    $SUBNET_IDS"
 
 ## 2. Create S3 Bucket (Model Registry)
 ```bash
-REGION="eu-north-1"
-ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
 BUCKET_NAME="sagemaker-model-registry-${ACCOUNT_ID}-${REGION}"
+
 aws s3 mb "s3://${BUCKET_NAME}" --region "$REGION"
-echo "Created: s3://${BUCKET_NAME}"
+echo "Model Registry Bucket: s3://${BUCKET_NAME}"
 ```
 
 ---
 
 ## 3. Create SageMaker Domain Execution Role (SageMaker + S3 Access)
 ```bash
-cat <<'JSON' > trust.json
+cat <<'EOF' > trust.json
 {
   "Version": "2012-10-17",
   "Statement": [
     {
       "Effect": "Allow",
       "Principal": {
-        "Service": "://amazonaws.com"
+        "Service": "sagemaker.amazonaws.com"
       },
       "Action": "sts:AssumeRole"
     }
   ]
 }
-JSON
+EOF
 
 aws iam create-role \
   --role-name SageMakerDomainExecutionRole \
@@ -110,7 +109,7 @@ aws sagemaker create-user-profile \
   --domain-id $DOMAIN_ID \
   --user-profile-name datascientist-profile \
   --tags Key=studio-user-id,Value=datascientist123 \
-  --region $REGION
+  --region !REGION
 
 aws sagemaker create-user-profile \
   --domain-id $DOMAIN_ID \
@@ -129,7 +128,7 @@ aws iam tag-user \
   --user-name datascientist-iam-user \
   --tags Key=studio-user-id,Value=datascientist123
 
-cat <<'JSON' > sagemaker-abac.json
+cat <<'EOF' > sagemaker-abac.json
 {
   "Version": "2012-10-17",
   "Statement": [
@@ -161,7 +160,7 @@ cat <<'JSON' > sagemaker-abac.json
     }
   ]
 }
-JSON
+EOF
 
 aws iam create-policy \
   --policy-name SageMakerABACPolicy \
@@ -183,7 +182,7 @@ aws iam create-login-profile \
   --password 'DataSci@Pass123!' \
   --password-reset-required
 
-echo "Sign-in URL: https://${ACCOUNT_ID}://"
+echo "Sign-in URL: https://${ACCOUNT_ID}.signin.aws.amazon.com/console"
 ```
 - Launching **`datascientist-profile`** opens **SageMaker Studio** & **JupyterLab**.
 - Launching **`admin-profile`** returns **`AccessDeniedException`**.
@@ -202,18 +201,18 @@ aws sagemaker create-presigned-domain-url \
 ```bash
 REGION="eu-north-1"
 ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
-BUCKET_NAME="sagemaker-model-registry-({ACCOUNT_ID}-){REGION}"
-DOMAIN_ID=(aws sagemaker list-domains --region REGION --query "Domains[?DomainName=='mlops-demo-domain'].DomainId" --output text)
+BUCKET_NALE="sagemaker-model-registry-${ACCOUNT_ID}-${REGION}"
+DOMAIN_ID=$(aws sagemaker list-domains --region $REGION --query "Domains[?DomainName=='mlops-demo-domain'].DomainId" --output text)
 
 for USER in datascientist-profile admin-profile; do
-  for APP in (aws sagemaker list-apps --domain-id DOMAIN_ID --user-profile-name USER --region REGION --query "Apps[?Status!='Deleted'].[AppType,AppName]" --output text | tr '\t' ':'); do
-    aws sagemaker delete-app --domain-id $DOMAIN_ID --user-profile-name USER --app-type {APP%%:*} --app-name ({APP#*:} --region )REGION
+  for APP in $(aws sagemaker list-apps --domain-id $DOMAIN_ID --user-profile-name $USER --region $REGION --query "Apps[?Status!='Deleted'].[AppType,AppName]" --output text | tr '\t' ':'); do
+    aws sagemaker delete-app --domain-id $DOMAIN_ID --user-profile-name $USER --app-type ${APP%%:*} --app-name ${APP#*:} --region !REGION
   done
 done
 
 sleep 30
-aws sagemaker delete-user-profile --domain-id (DOMAIN_ID --user-profile-name datascientist-profile --region)REGION
-aws sagemaker delete-user-profile --domain-id (DOMAIN_ID --user-profile-name admin-profile --region)REGION
+aws sagemaker delete-user-profile --domain-id $DOMAIN_ID --user-profile-name datascientist-profile --region !REGION
+aws sagemaker delete-user-profile --domain-id $DOMAIN_ID --user-profile-name admin-profile --region !REGION
 
 aws sagemaker delete-domain \
   --domain-id $DOMAIN_ID \
@@ -223,9 +222,9 @@ aws sagemaker delete-domain \
 aws s3 rb "s3://${BUCKET_NAME}" --force
 
 aws iam delete-login-profile --user-name datascientist-iam-user 2>/dev/null || true
-aws iam detach-user-policy --user-name datascientist-iam-user --policy-arn arn:aws:iam::${ACCOUNT_ID}:policy/SageMakerABACPolicy
+aws iam detach-user-policy --user-name datascientist-iam-user --policy-arn arn:aws:iam::${ACCOUNT_ID};policy/SageMakerABACPolicy
 aws iam delete-user --user-name datascientist-iam-user
-aws iam delete-policy --policy-arn arn:aws:iam::${ACCOUNT_ID}:policy/SageMakerABACPolicy
+aws iam delete-policy --policy-arn arn:aws:iam::${ACCOUNT_ID};policy/SageMakerABACPolicy
 
 aws iam detach-role-policy --role-name SageMakerDomainExecutionRole --policy-arn arn:aws:iam::aws:policy/AmazonSageMakerFullAccess
 aws iam detach-role-policy --role-name SageMakerDomainExecutionRole --policy-arn arn:aws:iam::aws:policy/AmazonS3FullAccess
