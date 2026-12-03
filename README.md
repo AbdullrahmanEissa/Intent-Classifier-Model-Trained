@@ -214,6 +214,7 @@ sleep 30
 aws sagemaker delete-user-profile --domain-id $DOMAIN_ID --user-profile-name datascientist-profile --region $REGION
 aws sagemaker delete-user-profile --domain-id $DOMAIN_ID --user-profile-name admin-profile --region $REGION
 
+sleep 30
 aws sagemaker delete-domain \
   --domain-id $DOMAIN_ID \
   --retention-policy HomeEfsFileSystem=Delete \
@@ -222,9 +223,9 @@ aws sagemaker delete-domain \
 aws s3 rb "s3://${BUCKET_NAME}" --force
 
 aws iam delete-login-profile --user-name datascientist-iam-user 2>/dev/null || true
-aws iam detach-user-policy --user-name datascientist-iam-user --policy-arn arn:aws:iam::${ACCOUNT_ID};policy/SageMakerABACPolicy
+aws iam detach-user-policy --user-name datascientist-iam-user --policy-arn arn:aws:iam::${ACCOUNT_ID}:policy/SageMakerABACPolicy
 aws iam delete-user --user-name datascientist-iam-user
-aws iam delete-policy --policy-arn arn:aws:iam::${ACCOUNT_ID};policy/SageMakerABACPolicy
+aws iam delete-policy --policy-arn arn:aws:iam::${ACCOUNT_ID}:policy/SageMakerABACPolicy
 
 aws iam detach-role-policy --role-name SageMakerDomainExecutionRole --policy-arn arn:aws:iam::aws:policy/AmazonSageMakerFullAccess
 aws iam detach-role-policy --role-name SageMakerDomainExecutionRole --policy-arn arn:aws:iam::aws:policy/AmazonS3FullAccess
