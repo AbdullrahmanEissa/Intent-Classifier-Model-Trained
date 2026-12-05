@@ -29,3 +29,24 @@ with tarfile.open("model.tar.gz", "w:gz") as tar:
     tar.add("model/artifacts/intent_model.pkl", arcname="intent_model.pkl")
     tar.add("inference.py", arcname="code/inference.py")
 ```
+
+#Deploy.py
+```python
+import sagemaker
+from sagemaker.sklearn.model import SKLearnModel
+
+model = SKLearnModel(
+    model_data="s3://sagemaker-model-registry-287238358062-eu-north-1/model-artifacts/model.tar.gz",
+    role=sagemaker.get_execution_role(),
+    entry_point="inference.py",
+    framework_version="1.2-1",
+    py_version="py3"
+)
+
+predictor = model.deploy(
+    instance_type="ml.t2.medium",
+    initial_instance_count=1
+)
+
+print("Endpoint Name:", predictor.endpoint_name)
+```
