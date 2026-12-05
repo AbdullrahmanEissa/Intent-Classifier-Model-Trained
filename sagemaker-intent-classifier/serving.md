@@ -22,3 +22,9 @@ def output_fn(prediction, content_type):
     return json.dumps({"predictions": prediction.tolist()})
 ```
 
+
+```python
+with tarfile.open("model.tar.gz", "w:gz") as tar:
+    tar.add("model/artifacts/intent_model.pkl", arcname="intent_model.pkl")
+    tar.add("inference.py", arcname="code/inference.py")
+```
