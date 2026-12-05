@@ -1,3 +1,4 @@
+# Creating Inferenct API
 ```python
 import os
 import json
@@ -22,7 +23,7 @@ def output_fn(prediction, content_type):
     return json.dumps({"predictions": prediction.tolist()})
 ```
 
-
+# Creating tar.gz Packaging The Model and THe inferency.py api
 ```python
 with tarfile.open("model.tar.gz", "w:gz") as tar:
     tar.add("model/artifacts/intent_model.pkl", arcname="intent_model.pkl")
