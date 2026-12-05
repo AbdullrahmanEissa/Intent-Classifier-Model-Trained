@@ -33,21 +33,43 @@ with tarfile.open("model.tar.gz", "w:gz") as tar:
 
 #Deploy.py
 ```python
-import sagemaker
-from sagemaker.sklearn.model import SKLearnModel
+from sagemaker.core import image_uris
+from sagemaker.serve import ModelBuilder
+from sagemaker.train.configs import SourceCode
 
-model = SKLearnModel(
-    model_data="s3://sagemaker-model-registry-287238358062-eu-north-1/model-artifacts/model.tar.gz",
-    role=sagemaker.get_execution_role(),
-    entry_point="inference.py",
-    framework_version="1.2-1",
-    py_version="py3"
-)
+role = "arn:aws:iam::287238358062:role/SageMakerDomainExecutionRole"
+s3_model_uri = "s3://sagemaker-model-registry-287238358062-eu-north-1/model-artifacts/model.tar.gz"
 
-predictor = model.deploy(
+# Retrieve the official AWS Scikit-Learn inference image for eu-north-1
+sklearn_image = image_uris.retrieve(
+    framework="sklearn",
+    region="eu-north-1",
+    version="1.2-1",
+    py_version="py3",
     instance_type="ml.t2.medium",
-    initial_instance_count=1
+    image_scope="inference",
 )
 
-print("Endpoint Name:", predictor.endpoint_name)
+# Point to your directory containing inference.py
+inference_source = SourceCode(
+    source_dir=".",
+    entry_script="inference.py",
+)
+
+# Build and deploy using ModelBuilder
+model_builder = ModelBuilder(
+    image_uri=sklearn_image,
+    s3_model_data_url=s3_model_uri,
+    source_code=inference_source,
+    role_arn=role,
+)
+
+model = model_builder.build()
+endpoint = model_builder.deploy(
+    endpoint_name="intent-classifier-endpoint",
+    instance_type="ml.t2.medium",
+    initial_instance_count=1,
+)
+
+print("Endpoint deployed:", endpoint.endpoint_name)
 ```
