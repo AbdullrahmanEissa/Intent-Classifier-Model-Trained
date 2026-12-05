@@ -25,6 +25,7 @@ def output_fn(prediction, content_type):
 
 # Creating tar.gz Packaging The Model and THe inferency.py api
 ```python
+import tarfile
 with tarfile.open("model.tar.gz", "w:gz") as tar:
     tar.add("model/artifacts/intent_model.pkl", arcname="intent_model.pkl")
     tar.add("inference.py", arcname="code/inference.py")
