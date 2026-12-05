@@ -1,39 +1,24 @@
 ```python
 import os
-
-os.makedirs("model/code", exist_ok=True)
-
-inference_code = """import joblib
 import json
-import os
+import joblib
 
 
 def model_fn(model_dir):
-    model_path = os.path.join(model_dir, "intent_model.pkl")
-    model = joblib.load(model_path)
-    return model
+    return joblib.load(os.path.join(model_dir, "intent_model.pkl"))
 
 
 def input_fn(request_body, request_content_type):
     if request_content_type != "application/json":
         raise ValueError("Only application/json supported")
-
-    data = json.loads(request_body)
-    return data["instances"]
+    return json.loads(request_body)["instances"]
 
 
 def predict_fn(input_data, model):
-    predictions = model.predict(input_data)
-    return predictions
+    return model.predict(input_data)
 
 
 def output_fn(prediction, content_type):
     return json.dumps({"predictions": prediction.tolist()})
-"""
-
-with open("model/code/inference.py", "w") as f:
-    f.write(inference_code)
-
-print("Saved model/code/inference.py")
 ```
 
