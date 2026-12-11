@@ -51,7 +51,7 @@ docker run hello-world
 ## 2. Install `kind` (Kubernetes in Docker)
 
 * **Official Docs:** [kind Quick Start](https://kind.sigs.k8s.io/docs/user/quick-start/)
-* **Note:** Installing `kubectl` from the official Kubernetes documentation is recommended so you can inspect and manage your cluster.
+* **Note:** Installing `kubectl` from the [official Kubernetes documentation](https://kubernetes.io/docs/tasks/tools/) is required to deploy manifests and inspect your cluster.
 
 ### Ubuntu (Linux)
 
@@ -80,15 +80,18 @@ choco install kind
 
 ```
 
-### Create & Verify a `kind` Cluster (Ubuntu & Windows)
+### Create & Verify Your `kind` Cluster (Required Before Step 3)
 
-With Docker running:
+Make sure Docker is running, then create the cluster and confirm `kubectl` is connected to it:
 
 ```bash
 kind create cluster
-kubectl cluster-info --context kind-kind
+kubectl config current-context
+kubectl get nodes
 
 ```
+
+Expected output: `kubectl config current-context` returns `kind-kind`, and `kubectl get nodes` shows the control-plane node in `Ready` status.
 
 ---
 
@@ -96,15 +99,17 @@ kubectl cluster-info --context kind-kind
 
 * **Official Docs:** [Kubeflow Pipelines Installation](https://www.kubeflow.org/docs/components/pipelines/operator-guides/installation/)
 
-Because Kubeflow Pipelines runs on top of Kubernetes, the deployment commands apply to your `kind` cluster on **both Ubuntu and Windows** (run in your Ubuntu terminal or a WSL 2 / Windows terminal configured with `kubectl` pointing to your `kind` cluster).
+Because Kubeflow Pipelines runs on top of Kubernetes, the deployment commands apply to your `kind` cluster on **both Ubuntu and Windows** (run in your Ubuntu terminal or a WSL 2 / Windows terminal where `kubectl` points to `kind-kind`).
 
 ### Deploy Kubeflow Pipelines (Standalone / Dev Flavor)
 
+> **Important:** Make sure your `kind` cluster is already created and running (see Step 2) before running these commands, otherwise `kubectl` will fail with `connection to the server localhost:8080 was refused`.
+
 ```bash
 export PIPELINE_VERSION=2.18.2
-kubectl apply -k "[github.com/kubeflow/pipelines/manifests/kustomize/cluster-scoped-resources?ref=$PIPELINE_VERSION](https://github.com/kubeflow/pipelines/manifests/kustomize/cluster-scoped-resources?ref=$PIPELINE_VERSION)"
+kubectl apply -k "[https://github.com/kubeflow/pipelines/manifests/kustomize/cluster-scoped-resources?ref=$PIPELINE_VERSION](https://github.com/kubeflow/pipelines/manifests/kustomize/cluster-scoped-resources?ref=$PIPELINE_VERSION)"
 kubectl wait --for condition=established --timeout=60s crd/applications.app.k8s.io
-kubectl apply -k "[github.com/kubeflow/pipelines/manifests/kustomize/env/dev?ref=$PIPELINE_VERSION](https://github.com/kubeflow/pipelines/manifests/kustomize/env/dev?ref=$PIPELINE_VERSION)"
+kubectl apply -k "[https://github.com/kubeflow/pipelines/manifests/kustomize/env/dev?ref=$PIPELINE_VERSION](https://github.com/kubeflow/pipelines/manifests/kustomize/env/dev?ref=$PIPELINE_VERSION)"
 
 ```
 
@@ -112,7 +117,14 @@ kubectl apply -k "[github.com/kubeflow/pipelines/manifests/kustomize/env/dev?ref
 
 ### Access the Kubeflow Pipelines UI
 
-Wait roughly 3 minutes for components to become ready, then forward the UI service port:
+Wait roughly 3 minutes for all pods in the `kubeflow` namespace to reach `Running` or `Completed` status:
+
+```bash
+kubectl get pods -n kubeflow
+
+```
+
+Once ready, forward the UI service port (keep this terminal open):
 
 ```bash
 kubectl port-forward -n kubeflow svc/ml-pipeline-ui 8080:80
@@ -131,4 +143,3 @@ To remove the local `kind` cluster when finished:
 kind delete cluster
 
 ```
-
