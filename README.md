@@ -1,6 +1,3 @@
-Here is a GitHub `README.md` covering **Docker / Docker Desktop**, **kind (Kubernetes in Docker)**, and **Kubeflow Pipelines** on **Ubuntu** and **Windows** using official documentation links and commands.
-
-```markdown
 # Local MLOps Setup: Docker, kind, and Kubeflow Pipelines (Ubuntu & Windows)
 
 This guide sets up **Docker / Docker Desktop**, **kind** (Kubernetes in Docker), and **Kubeflow Pipelines (KFP)** on **Ubuntu** and **Windows** using official sources.
