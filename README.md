@@ -107,10 +107,9 @@ Because Kubeflow Pipelines runs on top of Kubernetes, the deployment commands ap
 
 ```bash
 export PIPELINE_VERSION=2.18.2
-kubectl apply -k "[https://github.com/kubeflow/pipelines/manifests/kustomize/cluster-scoped-resources?ref=$PIPELINE_VERSION](https://github.com/kubeflow/pipelines/manifests/kustomize/cluster-scoped-resources?ref=$PIPELINE_VERSION)"
+kubectl apply -k "https://github.com/kubeflow/pipelines/manifests/kustomize/cluster-scoped-resources?ref=$PIPELINE_VERSION"
 kubectl wait --for condition=established --timeout=60s crd/applications.app.k8s.io
-kubectl apply -k "[https://github.com/kubeflow/pipelines/manifests/kustomize/env/dev?ref=$PIPELINE_VERSION](https://github.com/kubeflow/pipelines/manifests/kustomize/env/dev?ref=$PIPELINE_VERSION)"
-
+kubectl apply -k "https://github.com/kubeflow/pipelines/manifests/kustomize/env/dev?ref=$PIPELINE_VERSION"
 ```
 
 *(Check the [Kubeflow Pipelines Installation guide](https://www.kubeflow.org/docs/components/pipelines/operator-guides/installation/) for Kubernetes Native API mode, Pod-to-Pod TLS, or PostgreSQL evaluation options.)*
