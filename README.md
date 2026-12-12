@@ -142,3 +142,54 @@ To remove the local `kind` cluster when finished:
 kind delete cluster
 
 ```
+
+# Kubeflow Pipelines on Kind — Common Issues & Fixes
+
+### 1. Linux `inotify` Limits (`too many open files`)
+**Cause:** Running multiple Kubeflow pods exceeds default Linux file watcher limits.  
+**Fix:** Run before creating the cluster:
+```bash
+sudo sysctl fs.inotify.max_user_watches=524288
+sudo sysctl fs.inotify.max_user_instances=512
+```
+
+---
+
+### 2. Initial `Init:0/1` & `CrashLoopBackOff` During Startup
+**Cause:** Dependent pods wait for large images (`mysql` and `seaweedfs`) to finish downloading.  
+**Fix:** Wait 5–10 minutes for `mysql` and `seaweedfs` to reach `1/1 Running`; dependent pods will recover automatically.
+
+---
+
+### 3. `ml-pipeline-ui` Stuck in `CreateContainerConfigError` (`signing-secret` missing)
+**Cause:** Slow image pulls cause `ml-pipeline-ui-signing-key-init` job to exceed its deadline before creating the secret.  
+**Fix:** Generate and patch the secret manually, then restart the UI:
+```bash
+kubectl patch secret ml-pipeline-ui-tensorboard-proxy -n kubeflow \
+  -p "{\"data\":{\"signing-secret\":\"$(openssl rand -base64 32 | tr -d '\n')\"}}"
+
+kubectl rollout restart deployment/ml-pipeline-ui -n kubeflow
+```
+
+---
+
+### 4. `ml-pipeline` Keeps Restarting (`Startup probe failed: HTTP 404`)
+**Cause:** In KFP `2.18.2` (`env/dev`), the default HTTP health check path returns `404` on the `:master` API server image.  
+**Fix:** Switch `ml-pipeline` probes to a TCP check on port `8888`, then restart the UI:
+```bash
+kubectl patch deployment ml-pipeline -n kubeflow --type='json' -p='[
+  {"op": "replace", "path": "/spec/template/spec/containers/0/startupProbe", "value": {"tcpSocket": {"port": 8888}, "initialDelaySeconds": 10, "periodSeconds": 5, "failureThreshold": 30}},
+  {"op": "replace", "path": "/spec/template/spec/containers/0/livenessProbe", "value": {"tcpSocket": {"port": 8888}, "initialDelaySeconds": 15, "periodSeconds": 10}},
+  {"op": "replace", "path": "/spec/template/spec/containers/0/readinessProbe", "value": {"tcpSocket": {"port": 8888}, "initialDelaySeconds": 10, "periodSeconds": 5}}
+]'
+
+kubectl rollout restart deployment/ml-pipeline-ui -n kubeflow
+```
+
+---
+
+### 5. Access the UI
+```bash
+kubectl port-forward -n kubeflow svc/ml-pipeline-ui 8080:80
+```
+Open `http://localhost:8080`.
