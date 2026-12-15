@@ -147,7 +147,7 @@ kind delete cluster
 
 ### 1. Linux `inotify` Limits (`too many open files`)
 **Cause:** Running multiple Kubeflow pods exceeds default Linux file watcher limits.  
-**Fix:** Run before creating the cluster:
+**Fix:** Run before creating the cluster (and after a system reboot):
 ```bash
 sudo sysctl fs.inotify.max_user_watches=524288
 sudo sysctl fs.inotify.max_user_instances=512
@@ -166,7 +166,7 @@ sudo sysctl fs.inotify.max_user_instances=512
 **Fix:** Generate and patch the secret manually, then restart the UI:
 ```bash
 kubectl patch secret ml-pipeline-ui-tensorboard-proxy -n kubeflow \
-  -p "{\"data\":{\"signing-secret\":\"$(openssl rand -base64 32 | tr -d '\n')\"}}"
+  -p "{\"data\":{\"signing-secret\":\"\$(openssl rand -base64 32 | tr -d '\n')\"}}"
 
 kubectl rollout restart deployment/ml-pipeline-ui -n kubeflow
 ```
@@ -188,7 +188,19 @@ kubectl rollout restart deployment/ml-pipeline-ui -n kubeflow
 
 ---
 
-### 5. Access the UI
+### 5. Pods Stuck in `Unknown` or `CreateContainerError` After Reboot
+**Cause:** Rebooting the host leaves orphaned container sandboxes inside Kind and resets `sysctl` limits.  
+**Fix:** Re-apply `inotify` limits and force-delete all pods so Deployments recreate them cleanly:
+```bash
+sudo sysctl fs.inotify.max_user_watches=524288
+sudo sysctl fs.inotify.max_user_instances=512
+
+kubectl delete pods --all -n kubeflow --force --grace-period=0
+```
+
+---
+
+### 6. Access the UI
 ```bash
 kubectl port-forward -n kubeflow svc/ml-pipeline-ui 8080:80
 ```
